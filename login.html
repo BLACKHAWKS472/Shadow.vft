@@ -1,0 +1,535 @@
+<?php
+session_start([
+    'cookie_httponly' => true,
+    'cookie_secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'cookie_samesite' => 'Strict'
+]);
+
+// Конф безопасности
+define('MAX_LOGIN_ATTEMPTS', 5);
+define('LOGIN_LOCKOUT', 300); // 5 минут блокировки
+define('HOME_URL', 'index.php');
+
+// Инициализация попыток
+if (!isset($_SESSION['login_attempts'])) {
+    $_SESSION['login_attempts'] = 0;
+    $_SESSION['last_attempt'] = 0;
+}
+
+// простая проверка пароля
+function login($token) {
+    return $token === 'Shadow123'; // Простое сравнение пароля
+}
+
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Проверка блокировки
+    $currentTime = time();
+    if ($_SESSION['login_attempts'] >= MAX_LOGIN_ATTEMPTS && 
+        ($currentTime - $_SESSION['last_attempt']) < LOGIN_LOCKOUT) {
+        $remaining = LOGIN_LOCKOUT - ($currentTime - $_SESSION['last_attempt']);
+        $error = "Too many attempts. Try again in " . ceil($remaining/60) . " minutes";
+    } else {
+        $token = $_POST['token'] ?? '';
+        
+        if (empty($token)) {
+            $error = 'Please enter your token';
+        } elseif (login($token)) {
+            $_SESSION['authenticated'] = true; // устанавливаем флаг авторизации
+            $_SESSION['auth_time'] = time();
+            $_SESSION['login_attempts'] = 0; // сброс счетчика попыток
+            header('Location: ' . HOME_URL);
+            exit;
+        } else {
+            $error = 'Invalid token. Please try again.';
+            $_SESSION['login_attempts']++;
+            $_SESSION['last_attempt'] = time();
+        }
+    }
+}
+</?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ACCESS PANEL</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --secondary: #8b5cf6;
+            --accent: #ec4899;
+            --neon: #00f7ff;
+            --light: #f8fafc;
+            --dark: #0f172a;
+            --glass: rgba(30, 30, 60, 0.3);
+            --glass-border: rgba(255, 255, 255, 0.15);
+            --glass-hover: rgba(255, 255, 255, 0.1);
+            --shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            --transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            --success: #10b981;
+            --error: #ef4444;
+            --grid-size: 40px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at top left, #0c1226, #0a0e1a, #050714);
+            color: var(--light);
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Animated Grid Background */
+        .grid-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                linear-gradient(to right, rgba(99, 102, 241, 0.03) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(99, 102, 241, 0.03) 1px, transparent 1px);
+            background-size: var(--grid-size) var(--grid-size);
+            z-index: -3;
+            animation: gridMove 40s linear infinite;
+        }
+
+        /* Floating Particles */
+        .particles {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -2;
+            overflow: hidden;
+        }
+
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, var(--primary), transparent);
+            opacity: 0.15;
+            animation: floatParticle 20s infinite linear;
+        }
+
+        /* Holographic Effect */
+        .holographic {
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(99,102,241,0.1) 0%, transparent 70%);
+            opacity: 0.2;
+            animation: rotateHologram 30s linear infinite;
+            z-index: -1;
+        }
+
+        /* Main Container */
+        .portal-container {
+            width: 100%;
+            max-width: 480px;
+            padding: 2rem;
+            perspective: 1000px;
+        }
+
+        .portal-card {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 3rem 2.5rem;
+            box-shadow: var(--shadow), 
+                        0 0 40px rgba(99, 102, 241, 0.2),
+                        0 0 80px rgba(139, 92, 246, 0.1);
+            overflow: hidden;
+            position: relative;
+            transform-style: preserve-3d;
+            animation: cardAppear 1s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .portal-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--primary), var(--accent), var(--neon));
+            animation: borderGradient 8s infinite linear;
+        }
+
+        /* Card Header */
+        .card-header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+            position: relative;
+            z-index: 2;
+        }
+
+        .logo {
+            width: 100px;
+            height: 100px;
+            margin: 0 auto 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .logo-core {
+            width: 60px;
+            height: 60px;
+            background: radial-gradient(circle, var(--primary), var(--accent));
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 30px rgba(99, 102, 241, 0.6);
+            animation: pulse 4s infinite ease-in-out;
+        }
+
+        .logo-core i {
+            font-size: 2rem;
+            color: white;
+            filter: drop-shadow(0 0 5px rgba(0, 247, 255, 0.7));
+        }
+
+        .card-header h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(90deg, var(--primary), var(--accent), var(--neon));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            letter-spacing: 1px;
+            margin-bottom: 0.5rem;
+        }
+
+        .card-header p {
+            color: #cbd5e1;
+            font-size: 1.1rem;
+            line-height: 1.6;
+            font-weight: 300;
+            max-width: 320px;
+            margin: 0 auto;
+        }
+
+        /* Form Elements */
+        .form-group {
+            margin-bottom: 2rem;
+            position: relative;
+            z-index: 2;
+        }
+
+        .input-wrapper {
+            position: relative;
+            transition: var(--transition);
+        }
+
+        .input-wrapper:hover {
+            transform: translateY(-3px);
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 1.3rem 1.3rem 1.3rem 4rem;
+            background: rgba(15, 23, 42, 0.4);
+            border: 1px solid rgba(99, 102, 241, 0.4);
+            border-radius: 16px;
+            color: var(--light);
+            font-size: 1.1rem;
+            transition: var(--transition);
+            outline: none;
+            box-shadow: 0 4px 25px rgba(0, 0, 0, 0.3);
+            letter-spacing: 1px;
+        }
+
+        .form-control:focus {
+            border-color: var(--neon);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.3),
+                        0 0 30px rgba(99, 102, 241, 0.4);
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 1.5rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #94a3b8;
+            font-size: 1.3rem;
+            transition: var(--transition);
+            z-index: 3;
+        }
+
+        .form-control:focus + .input-icon {
+            color: var(--neon);
+            text-shadow: 0 0 10px rgba(0, 247, 255, 0.7);
+        }
+
+        /* Error Message */
+        .alert {
+            padding: 1.2rem;
+            border-radius: 14px;
+            margin-bottom: 1.8rem;
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            animation: shake 0.8s ease-in-out;
+            backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .alert::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 5px;
+            height: 100%;
+            background: var(--error);
+        }
+
+        .alert i {
+            font-size: 1.5rem;
+            color: var(--error);
+            margin-left: 0.5rem;
+        }
+
+        .alert span {
+            color: #fecaca;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+
+        /* Submit Button */
+        .auth-btn {
+            width: 100%;
+            padding: 1.3rem;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: white;
+            border: none;
+            border-radius: 16px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 8px 30px rgba(99, 102, 241, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            letter-spacing: 1px;
+            z-index: 2;
+        }
+
+        .auth-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: 0.5s;
+        }
+
+        .auth-btn:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 35px rgba(99, 102, 241, 0.8),
+                        0 0 30px rgba(236, 72, 153, 0.4);
+        }
+
+        .auth-btn:hover::before {
+            left: 100%;
+        }
+
+        /* Security Info */
+        .security-info {
+            margin-top: 2rem;
+            text-align: center;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            position: relative;
+            z-index: 2;
+        }
+
+        .attempts-counter {
+            background: rgba(239, 68, 68, 0.2);
+            padding: 0.4rem 0.8rem;
+            border-radius: 20px;
+            font-weight: 500;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        /* Animations */
+        @keyframes cardAppear {
+            from {
+                opacity: 0;
+                transform: translateY(30px) rotateX(15deg);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) rotateX(0);
+            }
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.1); opacity: 1; box-shadow: 0 0 40px rgba(99, 102, 241, 0.8); }
+        }
+
+
+        @keyframes borderGradient {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 300% 0%; }
+        }
+
+        @keyframes gridMove {
+            0% { background-position: 0 0; }
+            100% { background-position: var(--grid-size) var(--grid-size); }
+        }
+
+        @keyframes floatParticle {
+            0% { transform: translateY(0) translateX(0); }
+            25% { transform: translateY(-50vh) translateX(20vw); }
+            50% { transform: translateY(-30vh) translateX(-30vw); }
+            75% { transform: translateY(20vh) translateX(10vw); }
+            100% { transform: translateY(0) translateX(0); }
+        }
+
+        @keyframes rotateHologram {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-8px); }
+            20%, 40%, 60%, 80% { transform: translateX(8px); }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .portal-container {
+                padding: 1.5rem;
+            }
+            
+            .portal-card {
+                padding: 2.5rem 1.8rem;
+            }
+            
+            .card-header h1 {
+                font-size: 2.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Animated Background -->
+    <div class="grid-bg"></div>
+    <div class="particles"></div>
+    
+    <div class="portal-container">
+        <div class="portal-card">
+            <!-- Holographic Effect -->
+            <div class="holographic"></div>
+            
+            <div class="card-header">
+                <div class="logo">
+                    <div class="logo-core">
+                        <i class="fas fa-fingerprint"></i>
+                    </div>
+                </div>
+                <h1></h1>
+                <p>Welcome to the Shadow Stealer</p>
+            </div>
+
+            <?php if (!empty($error)): ?>
+            <div class="alert">
+                <i class="fas fa-radar"></i>
+                <span><?php echo htmlspecialchars($error); ?></span>
+            </div>
+            <?php endif; ?>
+
+            <form action="" method="POST" autocomplete="off">
+                <div class="form-group">
+                    <div class="input-wrapper">
+                        <input type="password" class="form-control" name="token" placeholder="Enter security token" required>
+                        <div class="input-icon">
+                            <i class="fas fa-lock"></i>
+                        </div>
+                    </div>
+                </div>
+                
+                <button type="submit" class="auth-btn">
+                    <i class="fas fa-unlock"></i>
+                    <span>AUTHENTICATE</span>
+                </button>
+            </form>
+            
+            <div class="security-info">
+                <i class="fas fa-shield-alt"></i>
+                <span>Security Status: 
+                    <span class="attempts-counter">
+                        <?= $_SESSION['login_attempts'] ?>/<?= MAX_LOGIN_ATTEMPTS ?> ATTEMPTS
+                    </span>
+                </span>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Generate particles
+        document.addEventListener('DOMContentLoaded', function() {
+            const particlesContainer = document.querySelector('.particles');
+            const particleCount = 15;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const particle = document.createElement('div');
+                particle.classList.add('particle');
+                
+                // Random properties
+                const size = Math.random() * 150 + 50;
+                const posX = Math.random() * 100;
+                const posY = Math.random() * 100;
+                const duration = Math.random() * 20 + 20;
+                const delay = Math.random() * 5;
+                
+                particle.style.width = `${size}px`;
+                particle.style.height = `${size}px`;
+                particle.style.left = `${posX}%`;
+                particle.style.top = `${posY}%`;
+                particle.style.animationDuration = `${duration}s`;
+                particle.style.animationDelay = `${delay}s`;
+                
+                particlesContainer.appendChild(particle);
+            }
+        });
+    </script>
+</body>
+</html>
